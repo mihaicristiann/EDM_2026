@@ -1,3 +1,7 @@
-this is a new file
+soy tormo soy un mason
 
-tormo masón
+mi basket lo paga VOX,
+
+follo putas soy el guason,
+
+soy tormo el chichadooor.
