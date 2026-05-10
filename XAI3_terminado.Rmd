@@ -1,0 +1,159 @@
+---
+title: "XAI3"
+author: "Mihai, Yaiza y Rubén"
+date: "2026-05-04"
+output: html_document
+---
+
+```{r}
+library(randomForest)
+library(pdp)
+library(ggplot2)
+library(gridExtra)
+```
+
+
+### 1.- One dimensional Partial Dependence Plot.
+
+*EXERCISE*:
+Apply PDP to the regression example of predicting bike rentals. Fit a random forest approximation for the prediction of bike rentals (cnt). Use the partial dependence plot to visualize the relationships the model learned. Use the slides shown in class as model. 
+
+
+```{r ex1}
+# load and prepare data
+bike_data <- read.csv("day.csv")
+bike_data$dteday <- as.Date(bike_data$dteday)
+bike_data$days_since_2011 <- as.numeric(bike_data$dteday - min(bike_data$dteday))
+
+
+bike_data$Temperature <- bike_data$temp * (39 - (-8)) + (-8)
+bike_data$Humidity <- bike_data$hum * 100
+bike_data$Windspeed <- bike_data$windspeed * 67
+
+# randomForest
+set.seed(42)
+rf_model <- randomForest(cnt ~ days_since_2011 + Temperature + Humidity + Windspeed, 
+                         data = bike_data, 
+                         ntree = 100)
+
+
+plot_pdp_style <- function(model, feature, ylab_text = NULL) {
+  # calculate Partial Dependence
+  pd <- partial(model, pred.var = feature, grid.resolution = 50, train = bike_data)
+  
+  p <- ggplot(pd, aes_string(x = feature, y = "yhat")) +
+    geom_line(linewidth = 1) +
+    geom_rug(data = bike_data, aes_string(x = feature), 
+             sides = "b", alpha = 0.5, inherit.aes = FALSE) +
+    scale_y_continuous(limits = c(0, 5500), breaks = seq(0, 4000, 2000)) +
+    theme_bw() +
+    theme(
+      panel.grid.major = element_line(color = "gray90"),
+      panel.grid.minor = element_blank(),
+      panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.8)
+    ) +
+    labs(x = feature, y = ylab_text)
+
+  return(p)
+}
+
+# individual plots
+p1 <- plot_pdp_style(rf_model, "Temperature", "Predicted number of bike rentals")
+p2 <- plot_pdp_style(rf_model, "Humidity", "")
+p3 <- plot_pdp_style(rf_model, "Windspeed", "")
+
+grid.arrange(p1, p2, p3, ncol = 3)
+```
+
+### 2.- Bidimensional Partial Dependency Plot.
+
+*EXERCISE*: 
+Generate a 2D Partial Dependency Plot with humidity and temperature to predict the number of bikes rented depending on those parameters.
+
+
+```{r ex2}
+set.seed(42)
+rf_model_2d <- randomForest(cnt ~ Temperature + Humidity, data = bike_data, ntree = 100)
+
+# random subset of 50 samples
+set.seed(123)
+sample_indices <- sample(1:nrow(bike_data), 50)
+bike_sample <- bike_data[sample_indices, ]
+
+# calculation of the 2D PDP
+pd_2d <- partial(rf_model_2d, 
+                 pred.var = c("Temperature", "Humidity"), 
+                 grid.resolution = 40, 
+                 train = bike_sample)
+
+# visualization  
+ggplot(pd_2d, aes(x = Temperature, y = Humidity, fill = yhat)) +
+  geom_tile(width = 2, height = 5) + 
+  scale_fill_gradient(low = "#132B43", high = "#56B1F7", name = expression(hat(y))) +
+  geom_rug(data = bike_sample, aes(x = Temperature), 
+           sides = "b", alpha = 0.8, color = "black", inherit.aes = FALSE) +
+  geom_rug(data = bike_sample, aes(y = Humidity), 
+           sides = "l", alpha = 0.8, color = "black", inherit.aes = FALSE) +
+
+  theme_bw() +
+  theme(
+    panel.border = element_rect(colour = "black", fill=NA, linewidth=1),
+    panel.grid.major = element_line(color = "gray90")
+  ) +
+  labs(x = "Temperature", y = "Humidity")
+```
+
+### 3.- PDP to explain the price of a house.
+
+*EXERCISE*:
+Apply the previous concepts to predict the price of a house from the database kc_house_data.csv. In this case, use again a random forest approximation for the prediction based on the features bedrooms, bathrooms, sqft_living, sqft_lot, floors and yr_built.
+Use the partial dependence plot to visualize the relationships the model learned.
+
+```{r ex3}
+house_data <- read.csv("kc_house_data.csv")
+
+# random sample of 1100 instances 
+set.seed(42)
+sample_size <- 1100
+house_sample <- house_data[sample(nrow(house_data), sample_size), ]
+
+# relevant features and target variable
+features_house <- c("bedrooms", "bathrooms", "sqft_living", "sqft_lot", "floors", "yr_built")
+target_house <- "price"
+
+# randomForest
+rf_formula <- as.formula(paste(target_house, "~", paste(features_house, collapse = "+")))
+rf_house <- randomForest(rf_formula,
+                         data = house_sample,
+                         ntree = 100)
+
+# visualization 
+plot_house_pdp <- function(model, feature, title_name) {
+  # calculate Partial Dependence values
+  pd <- partial(model, pred.var = feature, grid.resolution = 30, train = house_sample)
+  
+
+  ggplot(pd, aes_string(x = feature, y = "yhat")) +
+    geom_line(linewidth = 1, color = "darkblue") +
+    
+    geom_rug(data = house_sample, aes_string(x = feature), 
+             sides = "b", alpha = 0.3, inherit.aes = FALSE) +
+    scale_y_continuous(labels = scales::comma) +
+    theme_bw() +
+    theme(
+      panel.grid.major = element_line(color = "gray92"),
+      panel.border = element_rect(colour = "black", fill = NA, linewidth = 1)
+    ) +
+    labs(x = title_name, y = "Predicted Price ($)")
+}
+
+p_bed   <- plot_house_pdp(rf_house, "bedrooms", "Bedrooms")
+p_bath  <- plot_house_pdp(rf_house, "bathrooms", "Bathrooms")
+p_sqft  <- plot_house_pdp(rf_house, "sqft_living", "Living Area (sqft)")
+p_floor <- plot_house_pdp(rf_house, "floors", "Floors")
+
+
+grid.arrange(p_bed, p_bath, p_sqft, p_floor, ncol = 2)
+```
+
+
